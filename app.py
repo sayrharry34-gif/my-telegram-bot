@@ -1,25 +1,36 @@
 import os
-from flask import Flask
-from threading import Thread
-from telegram.ext import ApplicationBuilder, CommandHandler
-
-app = Flask(__name__)
-
-@app.route('/')
-def home():
-    return "Bot is running"
-
-def run_flask():
-    port = int(os.environ.get("PORT", 8080))
-    app.run(host='0.0.0.0', port=port)
+import random
+from telegram import Update
+from telegram.ext import ApplicationBuilder, MessageHandler, CommandHandler, filters, ContextTypes
 
 TOKEN = os.environ.get("TOKEN")
+target_users = set()
 
-async def start(update, context):
-    await update.message.reply_text("Hello! Render ကနေ အလုပ်လုပ်နေပါပြီ။")
+# စာသားများ (အပေါ်ကအတိုင်း)
+REPLIES = [ "စာသား(၁)", "စာသား(၂)", "စာသား(၃)" ]
+
+# Target Add လုပ်ခြင်း (ဘယ်နေရာမှာမဆို ရိုက်လို့ရတယ်)
+async def add_target(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if context.args:
+        username = context.args[0].replace('@', '')
+        target_users.add(username)
+        await update.message.reply_text(f"✅ @{username} ကို target စာရင်းထဲ ထည့်လိုက်ပြီ။")
+    else:
+        await update.message.reply_text("အသုံးပြုပုံ - /add username")
+
+# Auto Reply (Group ထဲမှာပဲ အလုပ်လုပ်စေချင်ရင်)
+async def auto_reply(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    # Group ထဲက စာသာလျှင်၊ ပြီးတော့ Target List ထဲမှာရှိရင်
+    if update.message.chat.type in ['group', 'supergroup']:
+        username = update.message.from_user.username
+        if username and username in target_users:
+            await update.message.reply_text(random.choice(REPLIES))
 
 if __name__ == '__main__':
-    Thread(target=run_flask).start()
-    application = ApplicationBuilder().token(TOKEN).build()
-    application.add_handler(CommandHandler("start", start))
-    application.run_polling()
+    app = ApplicationBuilder().token(TOKEN).build()
+    
+    app.add_handler(CommandHandler("add", add_target))
+    app.add_handler(MessageHandler(filters.TEXT & (~filters.COMMAND), auto_reply))
+    
+    print("✅ Bot စတင်အလုပ်လုပ်နေပါပြီ...")
+    app.run_polling()
